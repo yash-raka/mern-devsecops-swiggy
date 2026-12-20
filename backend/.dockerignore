@@ -1,0 +1,7 @@
+# WHY: Prevents local node_modules and sensitive .env secrets from being baked into
+# the Docker image. Docker will install clean Linux-compatible dependencies during build,
+# and secrets will be injected safely at runtime.
+node_modules
+.env
+npm-debug.log
+.git

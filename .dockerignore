@@ -1,0 +1,10 @@
+# WHY: Keeps the frontend Docker build fast and clean by excluding local dependencies,
+# the separate backend folder, screenshots, and sensitive files.
+node_modules
+build
+backend
+screenshots
+.git
+.github
+.env
+npm-debug.log

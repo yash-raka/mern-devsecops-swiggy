@@ -1,0 +1,28 @@
+# WHY: Docker Compose lets us build, network, and start both the React frontend
+# and Node.js backend with a single command instead of running long 'docker run' commands manually.
+services:
+  backend:
+    build: ./backend
+    container_name: swiggy-backend
+    ports:
+      - "5000:5000"
+    # DevSecOps: Injects MONGO_URI and PORT from your local .env file at runtime
+    # so secrets are never hardcoded inside docker-compose.yml or the Docker image.
+    env_file:
+      - ./backend/.env
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      args:
+        # Passed into Stage 1 of the frontend Dockerfile during 'npm run build'
+        REACT_APP_API_URL: http://localhost:5000
+    container_name: swiggy-frontend
+    # Maps your machine's port 3000 to unprivileged Nginx's port 8080 inside the container
+    ports:
+      - "3000:8080"
+    # Ensures the backend container starts before the frontend container
+    depends_on:
+      - backend
+    restart: unless-stopped
