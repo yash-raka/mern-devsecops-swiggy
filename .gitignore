@@ -4,3 +4,4 @@ build/
 .env
 backend/.env
 .DS_Store
+# DevSecOps: Never commit secrets or backend dependencies
