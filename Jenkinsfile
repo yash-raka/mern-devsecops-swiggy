@@ -13,6 +13,9 @@ pipeline {
         // WHY: Using Jenkins' built-in BUILD_NUMBER (e.g., :1, :2, :3) creates unique,
         // traceable versions instead of overwriting ':latest', which makes rollbacks easier.
         IMAGE_TAG      = "${env.BUILD_NUMBER}"
+        // Locates the 'sonar-scanner' CLI tool configured under Manage Jenkins -> Tools.
+        // WHY: Pulling the path dynamically avoids hardcoding a machine-specific folder path.
+        SCANNER_HOME   = tool 'sonar-scanner'
     }
 
     stages {
@@ -25,7 +28,39 @@ pipeline {
             }
         }
 
-        // Stage 2: Builds fresh Docker images using your Phase 3 Dockerfiles.
+        // Stage 2 (SAST): Runs SonarQube code analysis before building Docker images.
+        // WHY: Catches bugs, code smells, and security issues early in your source code.
+        stage('SonarQube Analysis') {
+            steps {
+                // Connects to 'sonar-server' and injects the URL plus masked 'sonar-token'.
+                withSonarQubeEnv('sonar-server') {
+                    // Runs the managed 'sonar-scanner' binary from Jenkins Tools.
+                    // '^' splits the Windows CMD command across multiple lines.
+                    // projectName / projectKey link results to your SonarQube project.
+                    // exclusions skips third-party packages and compiled output folders.
+                    bat '''
+                        "%SCANNER_HOME%\\bin\\sonar-scanner.bat" ^
+                        -Dsonar.projectName=DevOps-Project-Swiggy ^
+                        -Dsonar.projectKey=DevOps-Project-Swiggy ^
+                        -Dsonar.exclusions=**/node_modules/**,**/dist/**,**/build/**
+                    '''
+                }
+            }
+        }
+
+        // Stage 3: Waits for SonarQube's webhook to report the Quality Gate result.
+        // WHY: Stops waiting after 5 minutes so the build doesn't hang if the webhook fails.
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    // abortPipeline: false logs the result without breaking your first test run.
+                    // Switch to true later (like Trivy's --exit-code 1) to block flawed code.
+                    waitForQualityGate abortPipeline: false
+                }
+            }
+        }
+
+        // Stage 4: Builds fresh Docker images using your Phase 3 Dockerfiles.
         // WHY: 'bat' is used instead of 'sh' because Jenkins runs natively on Windows CMD.
         stage('Build Docker Images') {
             steps {
@@ -36,7 +71,7 @@ pipeline {
             }
         }
 
-        // Stage 3 (DevSecOps): Scans both images for known CVEs before pushing them.
+        // Stage 5 (DevSecOps): Scans both images for known CVEs before pushing them.
         // WHY: Catching HIGH/CRITICAL flaws early ("shift-left security") helps avoid
         // shipping vulnerable OS packages or libraries downstream.
         stage('Trivy Security Scan') {
@@ -48,7 +83,7 @@ pipeline {
             }
         }
 
-        // Stage 4: Tags and pushes both images to your Docker Hub account.
+        // Stage 6: Tags and pushes both images to your Docker Hub account.
         // WHY: 'withCredentials' temporarily injects your saved 'dockerhub-credentials'
         // as masked variables so tokens/passwords stay out of Git and console logs.
         stage('Push to Docker Hub') {
@@ -85,3 +120,7 @@ pipeline {
         }
     }
 }
+
+
+
+
