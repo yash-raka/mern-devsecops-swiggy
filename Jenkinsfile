@@ -109,6 +109,22 @@ pipeline {
                 }
             }
         }
+        stage('Deploy to Kubernetes') {
+            environment {
+                // Points Jenkins (Windows service) to your Docker Desktop cluster config
+                KUBECONFIG = 'C:\\Users\\YASH\\.kube\\config'
+            }
+            steps {
+                bat """
+                    kubectl config use-context docker-desktop
+                    kubectl apply -f k8s/
+                    kubectl set image deployment/swiggy-backend swiggy-backend=yashraka/swiggy-backend:${env.BUILD_NUMBER}
+                    kubectl set image deployment/swiggy-frontend swiggy-frontend=yashraka/swiggy-frontend:${env.BUILD_NUMBER}
+                    kubectl rollout status deployment/swiggy-backend
+                    kubectl rollout status deployment/swiggy-frontend
+                """
+            }
+        }
     }
 
     // Runs after the stages finish, regardless of whether the build succeeded or failed.
