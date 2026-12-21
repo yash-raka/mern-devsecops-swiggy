@@ -1,0 +1,38 @@
+# Part 1: Deployment - runs your React + Nginx frontend container.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: swiggy-frontend
+spec:
+  # Start with 1 Pod (we will practice scaling this up in the next step)
+  replicas: 1
+  selector:
+    matchLabels:
+      app: swiggy-frontend
+  template:
+    metadata:
+      labels:
+        app: swiggy-frontend
+    spec:
+      containers:
+        - name: swiggy-frontend
+          # Pulls the exact versioned image Jenkins pushed in Build #5
+          image: yashraka/swiggy-frontend:5
+          ports:
+            # Unprivileged Nginx listens on 8080 inside the container
+            - containerPort: 8080
+
+---
+# Part 2: Service - exposes your React app on http://localhost:3000.
+apiVersion: v1
+kind: Service
+metadata:
+  name: swiggy-frontend-service
+spec:
+  type: LoadBalancer
+  selector:
+    app: swiggy-frontend
+  ports:
+    - protocol: TCP
+      port: 3000        # Port you open in your browser (localhost:3000)
+      targetPort: 8080  # Port inside the Nginx container

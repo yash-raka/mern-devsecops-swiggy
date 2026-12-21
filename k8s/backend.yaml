@@ -1,0 +1,44 @@
+# Part 1: Deployment - tells Kubernetes which container image to run and keep alive.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: swiggy-backend
+spec:
+  # Keep 1 running copy (Pod) of the backend
+  replicas: 1
+  # Connects this Deployment to Pods labeled 'app: swiggy-backend'
+  selector:
+    matchLabels:
+      app: swiggy-backend
+  template:
+    metadata:
+      labels:
+        app: swiggy-backend
+    spec:
+      containers:
+        - name: swiggy-backend
+          # Pulls the exact versioned image Jenkins pushed in Build #5
+          image: yashraka/swiggy-backend:5
+          ports:
+            - containerPort: 5000
+          # Injects MONGO_URI and PORT from your Kubernetes Secret at runtime
+          envFrom:
+            - secretRef:
+                name: swiggy-backend-secret
+
+---
+# Part 2: Service - gives the backend a stable network address on localhost:5000.
+apiVersion: v1
+kind: Service
+metadata:
+  name: swiggy-backend-service
+spec:
+  # On Docker Desktop, LoadBalancer maps this Service directly to localhost
+  type: LoadBalancer
+  # Routes incoming traffic to Pods labeled 'app: swiggy-backend'
+  selector:
+    app: swiggy-backend
+  ports:
+    - protocol: TCP
+      port: 5000        # Port on your machine (localhost:5000)
+      targetPort: 5000  # Port inside the Node.js container
