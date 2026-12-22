@@ -18,7 +18,7 @@ spec:
       containers:
         - name: swiggy-backend
           # Matches your rebuilt image with prom-client & /metrics
-          image: yashraka/swiggy-backend:6
+          image: yashraka/swiggy-backend:8
           ports:
             - containerPort: 5000
           # Injects MONGO_URI and PORT from your Kubernetes Secret at runtime
