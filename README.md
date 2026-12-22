@@ -24,12 +24,12 @@
 
 ## Overview
 
-`swiggy-devops-platform` takes a full-stack restaurant browsing application (React + Nginx frontend, Node.js/Express backend, MongoDB Atlas) through a full local DevSecOps lifecycle:
+`swiggy-devops-platform` automates a full-stack MERN food-ordering app (5-page React + Nginx SPA, Node.js/Express API, MongoDB Atlas) through a complete DevSecOps and GitOps lifecycle:
 
-* **Shift-left static analysis & CVE scanning** via SonarQube Community Build and Trivy before images are published.
-* **Immutable, traceable image versioning** using Jenkins `BUILD_NUMBER` tags pushed to Docker Hub (`yashraka/swiggy-frontend`, `yashraka/swiggy-backend`).
-* **True GitOps separation of concerns:** Jenkins handles CI and commits updated image tags back to Git with `[skip ci]`, while ArgoCD handles CD—avoiding direct `kubectl` edits that clash with Self-Heal.
-* **Monitoring-as-code:** Prometheus `ServiceMonitor` and Grafana dashboard `ConfigMap` manifests live alongside application manifests in Git and reconcile into their own `monitoring` namespace.
+- **Shift-left security:** SonarQube SAST and Trivy container CVE scanning run before any image is published.
+- **Immutable versioning:** Jenkins tags every build with `${BUILD_NUMBER}` and pushes to Docker Hub (`yashraka/swiggy-frontend`, `yashraka/swiggy-backend`).
+- **True GitOps separation:** Jenkins handles CI and commits updated image tags to Git with `[skip ci]`; ArgoCD reconciles Kubernetes—avoiding manual `kubectl` drift.
+- **Monitoring-as-code:** Prometheus `ServiceMonitor` and Grafana dashboard `ConfigMap` manifests are versioned in Git and deployed into the `monitoring` namespace.
 
 ---
 
@@ -77,10 +77,10 @@ flowchart LR
 
 ### Key Engineering Decisions
 
-* **GitOps handoff over direct `kubectl apply`:** Replacing `kubectl set image` inside `Jenkinsfile` with automated YAML updates prevents ArgoCD Self-Heal from reverting newly deployed builds back to stale tags in Git.
-* **Numbered tags over `:latest`:** Every build tags images with `${env.BUILD_NUMBER}`, keeping rollbacks predictable and commits auditable.
-* **Namespace & path isolation:** Application resources (`k8s/`) deploy to `default`, while monitoring resources (`k8s/monitoring/`) deploy to `monitoring` as two independent ArgoCD applications.
-* **Least-privilege credentials:** Jenkins uses a fine-grained GitHub PAT (`github-credentials`) scoped only to `yash-raka/swiggy-devops-platform` (`Contents: Read and write`), passes Docker Hub credentials via `--password-stdin`, and runs `docker logout` in `post { always }`.
+- **GitOps handoff over `kubectl apply`:** Automated manifest updates prevent ArgoCD Self-Heal from reverting new builds back to stale Git tags.
+- **Numbered tags over `:latest`:** Every build uses `${env.BUILD_NUMBER}` for predictable rollbacks and auditable commits.
+- **Namespace isolation:** App workloads (`k8s/` → `default`) and observability (`k8s/monitoring/` → `monitoring`) run as independent ArgoCD apps.
+- **Least-privilege credentials:** Fine-grained GitHub PAT scoped to this repo (`Contents: Read and write`), Docker login via `--password-stdin`, and `docker logout` in `post { always }`.
 
 ---
 
@@ -88,104 +88,80 @@ flowchart LR
 
 | Layer | Technology | Role |
 | :--- | :--- | :--- |
-| **Frontend** | React, Nginx | Restaurant browsing UI, promo banners, search bar, cart counter (`:8080` in container, `:3000` locally) |
-| **Backend** | Node.js `20-alpine`, Express, Mongoose, `cors`, `dotenv`, `prom-client` | REST API, `/health` probe, and `/metrics` Prometheus exporter (`:5000`) |
-| **Database** | MongoDB Atlas | Managed cloud database (`swiggyadmin` cluster → `swiggy_clone.restaurants`, 4 seeded documents) |
-| **Containerization** | Docker (multi-stage builds), Docker Compose | Optimized frontend and backend images plus single-command local orchestration |
-| **CI Server** | Jenkins `2.580.3` (native Windows service) | 7-stage declarative `Jenkinsfile` pipeline running `bat` + inline PowerShell |
-| **SAST & Security** | SonarQube Community Build, Trivy | Static source code quality gates and container OS/library CVE scanning |
-| **Image Registry** | Docker Hub (`yashraka`) | Public repositories for `swiggy-backend` and `swiggy-frontend` |
-| **Orchestration** | Kubernetes (Docker Desktop) | Local cluster hosting app workloads, ArgoCD, and monitoring stack |
-| **GitOps CD** | ArgoCD `v3.6.7` | Continuous reconciliation from `master` with Auto-Sync and Self-Heal |
-| **Observability** | Prometheus, Grafana, `kube-state-metrics`, `node-exporter`, Alertmanager | Metrics scraping via `ServiceMonitor` and provisioned dashboard `ConfigMap` |
+| **Frontend** | React, Nginx | 5-page SPA (Home, Restaurant, Offers, Cart, Orders) with `try_files` SPA routing (`:8080` container / `:3000` host) |
+| **Backend** | Node.js `20-alpine`, Express, Mongoose, `prom-client` | Restaurants & Orders REST API, `/health` probe, and `/metrics` exporter (`:5000`) |
+| **Database** | MongoDB Atlas | Managed cloud database (`swiggy_clone` cluster) |
+| **Containers** | Docker (multi-stage), Docker Compose | Lean non-root images and single-command local orchestration |
+| **CI Server** | Jenkins `2.580.3` (Windows service) | 7-stage declarative `Jenkinsfile` pipeline |
+| **Security** | SonarQube Community Build, Trivy | Static code analysis (SAST) and container CVE scanning |
+| **Registry** | Docker Hub (`yashraka`) | Public repos for `swiggy-frontend` and `swiggy-backend` |
+| **Cluster & CD** | Kubernetes (Docker Desktop), ArgoCD `v3.6.7` | Local cluster with Auto-Sync and Self-Heal from `master` |
+| **Observability** | Prometheus, Grafana, `kube-state-metrics`, `node-exporter` | `ServiceMonitor` scraping and provisioned Grafana dashboard |
 
 ---
 
 ## Containerization
 
-Multi-stage builds keep container images lean for local iteration and faster CI pushes (build snapshot from commit `cd6cadc` via `docker images devops-project-swiggy*`):
+Multi-stage builds keep images lean for faster CI pushes (snapshot from commit `cd6cadc`):
 
 | Image | Build Context | Exposed Port | Disk Usage | Content Size |
 | :--- | :--- | :--- | :--- | :--- |
-| `devops-project-swiggy-frontend:latest` | `.` (`Dockerfile`) | `8080` (mapped `3000:8080`) | `96MB` | `27.8MB` |
-| `devops-project-swiggy-backend:latest` | `./backend` (`backend/Dockerfile`) | `5000` (mapped `5000:5000`) | `221MB` | `53.9MB` |
+| `devops-project-swiggy-frontend:latest` | `.` (`Dockerfile`) | `8080` (`3000:8080`) | `96MB` | `27.8MB` |
+| `devops-project-swiggy-backend:latest` | `./backend` (`backend/Dockerfile`) | `5000` (`5000:5000`) | `221MB` | `53.9MB` |
 
 ---
 
 ## CI/CD & DevSecOps Pipeline
 
-Defined declaratively in [`Jenkinsfile`](Jenkinsfile) and executed on Jenkins `2.580.3` (`agent any`, Windows service).
+Defined in [`Jenkinsfile`](Jenkinsfile) on Jenkins `2.580.3` (`agent any`), with `docker logout` enforced in `post { always }`.
 
-| # | Stage | Key Action | Credential / Tool |
+| # | Stage | Action | Tool / Credential |
 | :--- | :--- | :--- | :--- |
-| 1 | **Checkout** | Pulls repository source via `checkout scm` | Git SCM |
-| 2 | **SonarQube Analysis** | Runs `sonar-scanner.bat` with key `DevOps-Project-Swiggy` (excludes `node_modules`, `dist`, `build`) | `sonar-server`, `sonar-token`, `sonar-scanner` |
-| 3 | **Quality Gate** | Waits up to 5 minutes for SonarQube webhook (`abortPipeline: false` during baseline rollout) | SonarQube webhook |
-| 4 | **Build Docker Images** | Builds `swiggy-frontend:%IMAGE_TAG%` from `.` and `swiggy-backend:%IMAGE_TAG%` from `./backend` | Docker CLI |
-| 5 | **Trivy Security Scan** | Scans both images for `HIGH,CRITICAL` CVEs (`--exit-code 0` during baseline rollout) | Trivy CLI |
-| 6 | **Push to Docker Hub** | Logs in via `--password-stdin`, tags & pushes `yashraka/swiggy-*:%IMAGE_TAG%` | `dockerhub-credentials` |
-| 7 | **Update Manifests (GitOps)** | Updates image tags in `k8s\backend.yaml` and `k8s\frontend.yaml`, commits with `[skip ci]` as `Jenkins CI`, and pushes to `HEAD:master` with `credential.helper=` disabled | `github-credentials` |
+| 1 | **Checkout** | Pulls source via `checkout scm` | Git SCM |
+| 2 | **SonarQube Analysis** | Runs `sonar-scanner.bat` (`DevOps-Project-Swiggy`, excluding `node_modules`/`build`) | `sonar-server`, `sonar-token` |
+| 3 | **Quality Gate** | Waits up to 5 min for SonarQube webhook (`abortPipeline: false` baseline) | SonarQube webhook |
+| 4 | **Build Docker Images** | Builds frontend and backend images tagged with `%IMAGE_TAG%` | Docker CLI |
+| 5 | **Trivy Security Scan** | Scans both images for `HIGH,CRITICAL` CVEs (`--exit-code 0` baseline) | Trivy CLI |
+| 6 | **Push to Docker Hub** | Logs in via `--password-stdin`, pushes `yashraka/swiggy-*:%IMAGE_TAG%` | `dockerhub-credentials` |
+| 7 | **Update Manifests (GitOps)** | Updates tags in `k8s\backend.yaml` & `k8s\frontend.yaml`, commits `[skip ci]` to `master` | `github-credentials` |
 
-**Post-build cleanup:** `post { always { bat 'docker logout' } }` clears cached Docker Hub credentials after every run regardless of build outcome.
-
-### Required Jenkins Credentials
-
-Configure these under **Manage Jenkins → Credentials → System → Global credentials**:
-
-* `dockerhub-credentials` — Username with password (Docker Hub user `yashraka`)
-* `sonar-token` — Secret text (SonarQube analysis token paired with `sonar-server`)
-* `github-credentials` — Username with password (`yash-raka` + fine-grained PAT scoped to `swiggy-devops-platform`, `Contents: Read and write`)
+**Required Jenkins Credentials** (*Manage Jenkins → Credentials → Global*): `dockerhub-credentials`, `sonar-token`, and `github-credentials` (fine-grained PAT for `swiggy-devops-platform`, `Contents: Read and write`).
 
 ---
 
 ## GitOps Deployment with ArgoCD
 
-ArgoCD `v3.6.7` monitors the `master` branch of `https://github.com/yash-raka/swiggy-devops-platform.git` with **Auto-Sync** and **Self-Heal** enabled on two applications:
+ArgoCD `v3.6.7` tracks `master` on `https://github.com/yash-raka/swiggy-devops-platform.git` with **Auto-Sync** and **Self-Heal** enabled:
 
-| Application | Repo Path | Target Namespace | Managed Kubernetes Resources |
+| Application | Repo Path | Target Namespace | Managed Resources |
 | :--- | :--- | :--- | :--- |
-| **`swiggy-app`** | `k8s` | `default` | Deployments (`swiggy-backend`, `swiggy-frontend`), Services (`swiggy-backend-service`, `swiggy-frontend-service`) |
-| **`swiggy-monitoring`** | `k8s/monitoring` | `monitoring` *(set inside manifests)* | ServiceMonitor (`swiggy-backend-monitor`), Dashboard ConfigMap (`swiggy-backend-dashboard`) |
+| **`swiggy-app`** | `k8s` | `default` | `swiggy-backend` & `swiggy-frontend` Deployments and Services |
+| **`swiggy-monitoring`** | `k8s/monitoring` | `monitoring` | `swiggy-backend-monitor` (`ServiceMonitor`), `swiggy-backend-dashboard` (`ConfigMap`) |
 
-### Verified GitOps Tests
-
-* **Self-Heal (Drift Detection):** Manually running `kubectl scale deployment swiggy-backend --replicas=3` created live cluster drift away from `k8s/backend.yaml` (`replicas: 1`). ArgoCD detected the mismatch and automatically reverted the deployment back to **`1/1`**.
-* **Auto-Sync (Git-Driven Rollout):** Updating `replicas: 1` → `replicas: 2` in `k8s/backend.yaml` and pushing commit `92eef99` to `master` scaled `swiggy-backend` to **`2/2`** via ArgoCD with zero manual `kubectl apply` commands. It was subsequently reverted back to `1/1`.
-
-> **Note:** Because the cluster runs locally on Docker Desktop, GitHub cannot send webhooks to `localhost`, so ArgoCD polls GitHub roughly every 3 minutes unless refreshed manually from the UI.
+- **Self-Heal Verified:** Manually scaling `swiggy-backend` to `3` replicas triggered immediate drift detection, reverting it to `1/1`.
+- **Auto-Sync Verified:** Changing `replicas: 1` → `2` in `k8s/backend.yaml` (commit `92eef99`) automatically rolled out `2/2` pods before being reverted to `1/1`.
+- *Local polling:* Because Docker Desktop runs on `localhost`, ArgoCD polls GitHub roughly every 3 minutes unless refreshed manually.
 
 ---
 
 ## Security & Code Quality Baseline
 
-Transparency matters in DevSecOps—both scanners currently run in audit mode while baseline findings are triaged before switching gates to blocking mode.
+Both scanners run in audit mode while baseline findings are triaged:
 
-### SonarQube Community Build (`391` LOC)
-
-* **Quality Gate:** Passed
-* **Security:** `3` open issues (Rating `D`)
-* **Reliability:** `2` open issues (Rating `C`)
-* **Maintainability:** `0` open issues (Rating `A`)
-* **Security Hotspots:** `0` (Rating `A`)
-* **Coverage / Duplications:** `0.0%` (on `79` lines to cover) / `0.0%` (on `698` lines)
-* *Scope note:* SonarQube Community Build excludes certain deeper injection/taint rules (e.g., SQL injection, XSS).
-
-### Trivy Container Scan (`swiggy-backend:4`, `alpine 3.23.4`)
-
-* **Summary:** `20` total findings (**`HIGH: 20`**, **`CRITICAL: 0`**)
-* **Sample findings visible in Jenkins build `#4`:** `busybox` / `busybox-binsh` (`1.37.0-r30`), including `CVE-2026-124747` (fixed `1.37.0-r34`), `CVE-2026-140044` (fixed `1.37.0-r31`), and `CVE-2026-38754` (fixed `1.37.0-r32`).
+- **SonarQube Community Build (`391` LOC):** Quality Gate **Passed** · Security: `3` (`D`) · Reliability: `2` (`C`) · Maintainability: `0` (`A`) · Hotspots: `0` (`A`) · Coverage/Duplications: `0.0%` / `0.0%`.
+- **Trivy Scan (`swiggy-backend:4`, `alpine 3.23.4`):** `20` findings (**`HIGH: 20`**, **`CRITICAL: 0`**) — primarily `busybox` / `busybox-binsh` (`1.37.0-r30`, e.g., `CVE-2026-124747`, `CVE-2026-140044`, `CVE-2026-38754`).
 
 ---
 
 ## Observability & Monitoring
 
-The backend exports Node.js runtime metrics via `prom-client` on `/metrics`. In Kubernetes, `swiggy-backend-monitor` (`ServiceMonitor`) tells Prometheus to scrape `swiggy-backend-service:5000`, feeding the provisioned **`Swiggy Backend Monitoring`** Grafana dashboard (`swiggy-backend-dashboard` ConfigMap).
+The backend exposes Node.js runtime metrics via `prom-client` on `/metrics`. Prometheus scrapes `swiggy-backend-service:5000` via `ServiceMonitor` to power the provisioned **`Swiggy Backend Monitoring`** Grafana dashboard:
 
-| Grafana Panel | Metric Source | Idle Snapshot Range (15m window) |
+| Grafana Panel | Metric Source | Idle Snapshot (15m window) |
 | :--- | :--- | :--- |
-| **Swiggy Backend - CPU Usage** | Process CPU rate (`swiggy-backend-service`) | ~`0.68%` – `0.89%` |
-| **Swiggy Backend - Memory Usage** | `process_resident_memory_bytes` | ~`74.9` – `76.2 MiB` |
-| **Swiggy Backend - Event Loop Lag (p99)** | `nodejs_eventloop_lag_p99_seconds` | ~`10.43` – `10.59 ms` |
+| **CPU Usage** | Process CPU rate (`swiggy-backend-service`) | ~`0.68%` – `0.89%` |
+| **Memory Usage** | `process_resident_memory_bytes` | ~`74.9` – `76.2 MiB` |
+| **Event Loop Lag (p99)** | `nodejs_eventloop_lag_p99_seconds` | ~`10.43` – `10.59 ms` |
 
 ---
 
@@ -205,7 +181,10 @@ The backend exports Node.js runtime metrics via `prom-client` on `/metrics`. In 
 ![Docker Hub repositories](docs/screenshots/06-dockerhub-repos.png)
 *Automated builds published to public Docker Hub repositories under `yashraka`.*
 
-### 3. DevSecOps Quality & Security Scans
+### 3. DevSecOps Pipeline, Quality & Security Scans
+
+![Jenkins CI/CD Pipeline](docs/screenshots/10-jenkins-pipeline.png)
+*7-stage Jenkins CI/DevSecOps pipeline (Build #8) passing Checkout, SonarQube, Quality Gate, Docker Build, Trivy Scan, Docker Hub Push, and GitOps manifest update.*
 
 | SonarQube Quality Gate & Ratings | Trivy Scan (`swiggy-backend:4`) |
 | :---: | :---: |
@@ -244,7 +223,7 @@ DevOps-Project-Swiggy/
 │       ├── backend-servicemonitor.yaml
 │       └── swiggy-backend-dashboard-cm.yaml
 ├── docs/
-│   └── screenshots/              # Verified README visuals (01–09)
+│   └── screenshots/              # Verified README visuals (01–10)
 └── README.md
 ```
 
@@ -252,9 +231,9 @@ DevOps-Project-Swiggy/
 
 ## Quick Start & Local Access
 
-### Option A: Run with Docker Compose
+### Option A: Docker Compose
 
-Ensure Docker Desktop is running and your backend MongoDB Atlas environment variables (`.env`) are configured locally, then run:
+Ensure Docker Desktop is running and `backend/.env` is configured with your MongoDB Atlas URI:
 
 ```powershell
 git clone [https://github.com/yash-raka/swiggy-devops-platform.git](https://github.com/yash-raka/swiggy-devops-platform.git)
@@ -263,44 +242,29 @@ docker compose up --build -d
 docker compose ps
 ```
 
-* Frontend UI: `http://localhost:3000`
-* Backend API health check: `http://localhost:5000/health`
-* Prometheus metrics exporter: `http://localhost:5000/metrics`
+- **Frontend:** `http://localhost:3000` · **Backend Health:** `http://localhost:5000/health` · **Metrics:** `http://localhost:5000/metrics`
 
-### Option B: Inspect Kubernetes & Local Services
+### Option B: Kubernetes & Local Services
 
 | Service | Local URL | How It Runs |
 | :--- | :--- | :--- |
-| **Swiggy Frontend** | `http://localhost:3000` | Docker Compose (`3000:8080`) |
-| **Swiggy Backend** | `http://localhost:5000` | Docker Compose (`5000:5000`) |
+| **Swiggy Frontend / Backend** | `http://localhost:3000` / `:5000` | Kubernetes `LoadBalancer` or Docker Compose |
 | **Jenkins** | `http://localhost:8080` | Native Windows service |
 | **SonarQube** | `http://localhost:9000` | Docker container (`9000:9000`) |
-| **Prometheus** | `http://localhost:9090` | Kubernetes `port-forward` (`monitoring` namespace) |
-| **Grafana** | `http://localhost:3001` | Kubernetes `port-forward` (`svc/monitoring-grafana`) |
-| **ArgoCD UI** | `https://localhost:8085` | Kubernetes `port-forward` (`svc/argocd-server`, `8085:443`) |
+| **Prometheus** | `http://localhost:9090` | K8s `port-forward` (`monitoring` namespace) |
+| **Grafana** | `http://localhost:3001` | K8s `port-forward` (`svc/monitoring-grafana`) |
+| **ArgoCD UI** | `https://localhost:8085` | K8s `port-forward` (`svc/argocd-server`, `8085:443`) |
 
 ```powershell
-# Check workloads across namespaces
+# Inspect workloads
 kubectl get deploy,svc,pods -n default
 kubectl get pods,servicemonitor -n monitoring
 kubectl get pods -n argocd
 
-# Port-forward ArgoCD & Grafana (verify Prometheus service name with kubectl get svc -n monitoring)
+# Port-forward ArgoCD & Grafana
 kubectl port-forward svc/argocd-server -n argocd 8085:443
 kubectl port-forward svc/monitoring-grafana -n monitoring 3001:80
 ```
-
----
-
-## Roadmap & Hardening Plan
-
-* [ ] **Remediate container CVEs:** Run `apk upgrade --no-cache` in `backend/Dockerfile` (or update base Alpine image) to patch the `20` `HIGH` `busybox` findings, then switch Trivy to `--exit-code 1`.
-* [ ] **Resolve SonarQube issues & enforce gate:** Fix the `3` Security (`D`) and `2` Reliability (`C`) findings, add automated tests to raise coverage above `0.0%`, and switch `waitForQualityGate` to `abortPipeline: true`.
-* [ ] **Next-phase verification captures:** Trigger an end-to-end build against the updated GitOps `Jenkinsfile` (`8ee84b2`) to capture the 7-stage Jenkins Pipeline view, the automated `[skip ci]` commit, Prometheus `/targets` showing `swiggy-backend-service` as `UP`, and `kubectl get` terminal output.
-* [ ] **Production-grade GitOps & secrets:** Add a Kubernetes Ingress with TLS, replace polling with GitHub webhooks, and manage secrets using Sealed Secrets or External Secrets Operator.
-* [ ] **Alerting rules:** Define `PrometheusRule` alerts for pod restarts, elevated p99 event loop lag, and `/health` probe failures routed through Alertmanager.
-
----
 
 <div align="center">
 
