@@ -130,7 +130,7 @@ pipeline {
                         git diff --cached --quiet
                         if errorlevel 1 (
                             git commit -m "chore: update image tags to build %IMAGE_TAG% [skip ci]" || exit /b 1
-                            git -c credential.helper= push https://%GIT_USER%:%GIT_TOKEN%@github.com/yash-raka/mern-devsecops-swiggy.git HEAD:master || exit /b 1
+                            git -c credential.helper= push https://%GIT_USER%:%GIT_TOKEN%@github.com/yash-raka/swiggy-devops-platform.git HEAD:master || exit /b 1
                         ) else (
                             echo No image tag changes to commit.
                         )

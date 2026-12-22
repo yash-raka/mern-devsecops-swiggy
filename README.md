@@ -24,7 +24,7 @@
 
 ## Overview
 
-`mern-devsecops-swiggy` takes a full-stack restaurant browsing application (React + Nginx frontend, Node.js/Express backend, MongoDB Atlas) through a full local DevSecOps lifecycle:
+`swiggy-devops-platform` takes a full-stack restaurant browsing application (React + Nginx frontend, Node.js/Express backend, MongoDB Atlas) through a full local DevSecOps lifecycle:
 
 * **Shift-left static analysis & CVE scanning** via SonarQube Community Build and Trivy before images are published.
 * **Immutable, traceable image versioning** using Jenkins `BUILD_NUMBER` tags pushed to Docker Hub (`yashraka/swiggy-frontend`, `yashraka/swiggy-backend`).
@@ -37,7 +37,7 @@
 
 ```mermaid
 flowchart LR
-    Dev["Developer Push<br/>(master branch)"] --> GH["GitHub Repo<br/>yash-raka/mern-devsecops-swiggy"]
+    Dev["Developer Push<br/>(master branch)"] --> GH["GitHub Repo<br/>yash-raka/swiggy-devops-platform"]
 
     subgraph CI ["CI & DevSecOps (Jenkins 2.580.3 on Windows)"]
         direction TB
@@ -80,7 +80,7 @@ flowchart LR
 * **GitOps handoff over direct `kubectl apply`:** Replacing `kubectl set image` inside `Jenkinsfile` with automated YAML updates prevents ArgoCD Self-Heal from reverting newly deployed builds back to stale tags in Git.
 * **Numbered tags over `:latest`:** Every build tags images with `${env.BUILD_NUMBER}`, keeping rollbacks predictable and commits auditable.
 * **Namespace & path isolation:** Application resources (`k8s/`) deploy to `default`, while monitoring resources (`k8s/monitoring/`) deploy to `monitoring` as two independent ArgoCD applications.
-* **Least-privilege credentials:** Jenkins uses a fine-grained GitHub PAT (`github-credentials`) scoped only to `yash-raka/mern-devsecops-swiggy` (`Contents: Read and write`), passes Docker Hub credentials via `--password-stdin`, and runs `docker logout` in `post { always }`.
+* **Least-privilege credentials:** Jenkins uses a fine-grained GitHub PAT (`github-credentials`) scoped only to `yash-raka/swiggy-devops-platform` (`Contents: Read and write`), passes Docker Hub credentials via `--password-stdin`, and runs `docker logout` in `post { always }`.
 
 ---
 
@@ -134,13 +134,13 @@ Configure these under **Manage Jenkins → Credentials → System → Global cre
 
 * `dockerhub-credentials` — Username with password (Docker Hub user `yashraka`)
 * `sonar-token` — Secret text (SonarQube analysis token paired with `sonar-server`)
-* `github-credentials` — Username with password (`yash-raka` + fine-grained PAT scoped to `mern-devsecops-swiggy`, `Contents: Read and write`)
+* `github-credentials` — Username with password (`yash-raka` + fine-grained PAT scoped to `swiggy-devops-platform`, `Contents: Read and write`)
 
 ---
 
 ## GitOps Deployment with ArgoCD
 
-ArgoCD `v3.6.7` monitors the `master` branch of `https://github.com/yash-raka/mern-devsecops-swiggy.git` with **Auto-Sync** and **Self-Heal** enabled on two applications:
+ArgoCD `v3.6.7` monitors the `master` branch of `https://github.com/yash-raka/swiggy-devops-platform.git` with **Auto-Sync** and **Self-Heal** enabled on two applications:
 
 | Application | Repo Path | Target Namespace | Managed Kubernetes Resources |
 | :--- | :--- | :--- | :--- |
@@ -257,8 +257,8 @@ DevOps-Project-Swiggy/
 Ensure Docker Desktop is running and your backend MongoDB Atlas environment variables (`.env`) are configured locally, then run:
 
 ```powershell
-git clone [https://github.com/yash-raka/mern-devsecops-swiggy.git](https://github.com/yash-raka/mern-devsecops-swiggy.git)
-cd mern-devsecops-swiggy
+git clone [https://github.com/yash-raka/swiggy-devops-platform.git](https://github.com/yash-raka/swiggy-devops-platform.git)
+cd swiggy-devops-platform
 docker compose up --build -d
 docker compose ps
 ```
