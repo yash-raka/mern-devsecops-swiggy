@@ -17,8 +17,8 @@ spec:
     spec:
       containers:
         - name: swiggy-backend
-          # Pulls the exact versioned image Jenkins pushed in Build #5
-          image: yashraka/swiggy-backend:5
+          # Matches your rebuilt image with prom-client & /metrics
+          image: yashraka/swiggy-backend:6
           ports:
             - containerPort: 5000
           # Injects MONGO_URI and PORT from your Kubernetes Secret at runtime
@@ -32,6 +32,8 @@ apiVersion: v1
 kind: Service
 metadata:
   name: swiggy-backend-service
+  labels:
+    app: swiggy-backend
 spec:
   # On Docker Desktop, LoadBalancer maps this Service directly to localhost
   type: LoadBalancer
@@ -39,6 +41,7 @@ spec:
   selector:
     app: swiggy-backend
   ports:
-    - protocol: TCP
+    - name: http
+      protocol: TCP
       port: 5000        # Port on your machine (localhost:5000)
       targetPort: 5000  # Port inside the Node.js container
