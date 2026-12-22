@@ -5,7 +5,7 @@ metadata:
   name: swiggy-backend
 spec:
   # Keep 1 running copy (Pod) of the backend
-  replicas: 2
+  replicas: 1
   # Connects this Deployment to Pods labeled 'app: swiggy-backend'
   selector:
     matchLabels:
