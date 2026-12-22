@@ -109,20 +109,33 @@ pipeline {
                 }
             }
         }
-        stage('Deploy to Kubernetes') {
-            environment {
-                // Points Jenkins (Windows service) to your Docker Desktop cluster config
-                KUBECONFIG = 'C:\\Users\\YASH\\.kube\\config'
-            }
+       // Stage 7 (GitOps): Updates image tags in Git so ArgoCD rolls out the new version.
+        // WHY: Replacing direct 'kubectl set image' prevents conflicts with ArgoCD Self-Heal.
+        stage('Update Manifests (GitOps)') {
             steps {
-                bat """
-                    kubectl config use-context docker-desktop
-                    kubectl apply -f k8s/
-                    kubectl set image deployment/swiggy-backend swiggy-backend=yashraka/swiggy-backend:${env.BUILD_NUMBER}
-                    kubectl set image deployment/swiggy-frontend swiggy-frontend=yashraka/swiggy-frontend:${env.BUILD_NUMBER}
-                    kubectl rollout status deployment/swiggy-backend
-                    kubectl rollout status deployment/swiggy-frontend
-                """
+                withCredentials([usernamePassword(
+                    credentialsId: 'github-credentials',
+                    usernameVariable: 'GIT_USER',
+                    passwordVariable: 'GIT_TOKEN'
+                )]) {
+                    bat '''
+                        set GIT_TERMINAL_PROMPT=0
+                        powershell -NoProfile -Command "(Get-Content k8s\\backend.yaml) -replace 'yashraka/swiggy-backend:[A-Za-z0-9._-]+', ('yashraka/swiggy-backend:' + $env:IMAGE_TAG) | Set-Content k8s\\backend.yaml"
+                        powershell -NoProfile -Command "(Get-Content k8s\\frontend.yaml) -replace 'yashraka/swiggy-frontend:[A-Za-z0-9._-]+', ('yashraka/swiggy-frontend:' + $env:IMAGE_TAG) | Set-Content k8s\\frontend.yaml"
+                        findstr /C:"image:" k8s\\backend.yaml k8s\\frontend.yaml
+
+                        git config user.name "Jenkins CI"
+                        git config user.email "jenkins@local"
+                        git add k8s/backend.yaml k8s/frontend.yaml
+                        git diff --cached --quiet
+                        if errorlevel 1 (
+                            git commit -m "chore: update image tags to build %IMAGE_TAG% [skip ci]" || exit /b 1
+                            git -c credential.helper= push https://%GIT_USER%:%GIT_TOKEN%@github.com/yash-raka/mern-devsecops-swiggy.git HEAD:master || exit /b 1
+                        ) else (
+                            echo No image tag changes to commit.
+                        )
+                    '''
+                }
             }
         }
     }
