@@ -1,7 +1,7 @@
 /**
-- WHY: server.js is the main entry point of our backend (just like index.js is for React).
-- It starts the Express web server, connects to MongoDB, enables CORS so React can talk to it,
-- registers our API routes, and exposes /health and /metrics endpoints for Docker, Kubernetes, & Prometheus.
+ * WHY: server.js is the main entry point of our backend (just like index.js is for React).
+ * It starts the Express web server, connects to MongoDB, enables CORS so React can talk to it,
+ * registers our API routes, and exposes /health and /metrics endpoints for Docker, Kubernetes, & Prometheus.
  */
 const express = require('express');
 const mongoose = require('mongoose');
@@ -10,8 +10,9 @@ const client = require('prom-client');
 // Loads secret variables (like PORT and MONGO_URI) from the .env file
 require('dotenv').config();
 
-// Import the restaurant routes we created in Step 3
+// Import the restaurant and order routes
 const restaurantRoutes = require('./routes/restaurants');
+const orderRoutes = require('./routes/orders');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -35,8 +36,9 @@ app.get('/metrics', async (req, res) => {
   res.end(await client.register.metrics());
 });
 
-// Mount our restaurant routes under the /api/restaurants URL prefix
+// Mount our API routes under their respective URL prefixes
 app.use('/api/restaurants', restaurantRoutes);
+app.use('/api/orders', orderRoutes);
 
 // Connect to MongoDB, then start listening for incoming requests
 mongoose

@@ -29,6 +29,10 @@ RUN npm run build
 # ==========================================
 FROM nginxinc/nginx-unprivileged:alpine
 
+# WHY: Override the default Nginx server block so React Router client-side URLs
+# (/orders, /cart, /restaurant/:id) fall back to index.html instead of returning 404.
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
 # Copy ONLY the compiled static files from Stage 1 into Nginx's web directory
 COPY --from=builder /app/build /usr/share/nginx/html
 
